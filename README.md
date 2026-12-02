@@ -322,18 +322,11 @@ index over existing rows, so `CREATE INDEX` on a table that has rows, `ALTER
 TABLE ... ADD INDEX` and a table rebuild are not supported (see
 [L4](#l4-index-covers-nearest-neighbour-queries-only)).
 
-Each index serves one distance function, chosen by the profile named after the
-column (the default is `cube_rtree_l2`):
+One index serves all three distance functions:
 
-| Profile | Serves |
-|---------|--------|
-| `cube_rtree_l2` | `ORDER BY cube_distance(c, q) LIMIT k` |
-| `cube_rtree_l1` | `ORDER BY cube_taxicab_distance(c, q) LIMIT k` |
-| `cube_rtree_linf` | `ORDER BY cube_chebyshev_distance(c, q) LIMIT k` |
-
-```sql
-CREATE INDEX idx_l1 ON t (c cube_rtree_l1) USING EXTENDED(vsql_cube.rtree);
-```
+- `ORDER BY cube_distance(c, q) LIMIT k`
+- `ORDER BY cube_taxicab_distance(c, q) LIMIT k`
+- `ORDER BY cube_chebyshev_distance(c, q) LIMIT k`
 
 The query must order by the distance function alone, ascending, with a
 `LIMIT`. Rows whose cube is NULL are not in the index, so an index scan does not
