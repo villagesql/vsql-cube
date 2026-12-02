@@ -1795,43 +1795,27 @@ static constexpr auto RTREE_INDEX =
         .build();
 // clang-format on
 
-// One profile per metric: a scan learns its metric from the profile function
-// id, and the server passes the id of the profile's ORDER function. The L2
-// profile is the default; the others are named per key part, e.g.
-// CREATE INDEX i ON t (c cube_rtree_l1) USING EXTENDED(vsql_cube.rtree).
-static const auto RTREE_L2_PROFILE =
-    make_index_profile("cube_rtree_l2")
+// One profile binds all three distance functions, each under its own id: the
+// server passes the id of the function the query orders by, and the scan
+// ranks by that metric. The tree does not depend on the metric, so one index
+// serves all three.
+static const auto RTREE_PROFILE =
+    make_index_profile("cube_rtree")
         .for_type(kCubeName)
         .using_index(kRtreeName)
         .with_function<CUBE_DISTANCE_FN>(cube_rtree::kFnL2, FunctionKind::Order)
+        .with_function<CUBE_TAXICAB_DISTANCE_FN>(cube_rtree::kFnL1,
+                                                 FunctionKind::Order)
+        .with_function<CUBE_CHEBYSHEV_DISTANCE_FN>(cube_rtree::kFnLinf,
+                                                   FunctionKind::Order)
         .ordering(Index::Ordering::ASC)
         .default_for_type(true)
         .build();
 
-static const auto RTREE_L1_PROFILE =
-    make_index_profile("cube_rtree_l1")
-        .for_type(kCubeName)
-        .using_index(kRtreeName)
-        .with_function<CUBE_TAXICAB_DISTANCE_FN>(cube_rtree::kFnL1,
-                                                 FunctionKind::Order)
-        .ordering(Index::Ordering::ASC)
-        .build();
-
-static const auto RTREE_LINF_PROFILE =
-    make_index_profile("cube_rtree_linf")
-        .for_type(kCubeName)
-        .using_index(kRtreeName)
-        .with_function<CUBE_CHEBYSHEV_DISTANCE_FN>(cube_rtree::kFnLinf,
-                                                   FunctionKind::Order)
-        .ordering(Index::Ordering::ASC)
-        .build();
-
 static auto STORAGE = StorageCapability{};
 static auto INDEX_TYPE = IndexTypeCapability().index_type(RTREE_INDEX);
-static auto INDEX_PROFILE = IndexProfileCapability()
-                                .index_profile(RTREE_L2_PROFILE)
-                                .index_profile(RTREE_L1_PROFILE)
-                                .index_profile(RTREE_LINF_PROFILE);
+static auto INDEX_PROFILE =
+    IndexProfileCapability().index_profile(RTREE_PROFILE);
 
 }  // namespace cube_rtree_registration
 

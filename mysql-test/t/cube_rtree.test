@@ -73,38 +73,23 @@ FROM t ORDER BY cube_distance(c, '(5)') LIMIT 2;
 SELECT id, ROUND(cube_distance(c, '(2,2),(3,3)'), 6) AS d
 FROM t ORDER BY cube_distance(c, '(2,2),(3,3)') LIMIT 3;
 
---echo # The default profile does not serve the other metrics
+--echo #
+--echo # Taxicab and Chebyshev distances, served by the same index
+--echo #
+
 --replace_regex /\(cost=[0-9.e+-]+ rows=[0-9.e+-]+\)/(cost=COST rows=ROWS)/
 EXPLAIN FORMAT=TREE
 SELECT id FROM t ORDER BY cube_taxicab_distance(c, '(0,0)') LIMIT 3;
-
---echo #
---echo # Taxicab and Chebyshev profiles
---echo #
-
-CREATE TABLE tm (
-  id INT PRIMARY KEY,
-  c `cube`(2) NOT NULL
-);
-CREATE INDEX idx_l1 ON tm (c cube_rtree_l1) USING EXTENDED(vsql_cube.rtree);
-CREATE INDEX idx_linf ON tm (c cube_rtree_linf) USING EXTENDED(vsql_cube.rtree);
-INSERT INTO tm SELECT * FROM t;
-
---replace_regex /\(cost=[0-9.e+-]+ rows=[0-9.e+-]+\)/(cost=COST rows=ROWS)/
-EXPLAIN FORMAT=TREE
-SELECT id FROM tm ORDER BY cube_taxicab_distance(c, '(0,0)') LIMIT 3;
 --echo # Expected: 1 (0.1), 3 (1.9), 2 (6.9)
 SELECT id, ROUND(cube_taxicab_distance(c, '(0.1,0)'), 6) AS d
-FROM tm ORDER BY cube_taxicab_distance(c, '(0.1,0)') LIMIT 3;
+FROM t ORDER BY cube_taxicab_distance(c, '(0.1,0)') LIMIT 3;
 
 --replace_regex /\(cost=[0-9.e+-]+ rows=[0-9.e+-]+\)/(cost=COST rows=ROWS)/
 EXPLAIN FORMAT=TREE
-SELECT id FROM tm ORDER BY cube_chebyshev_distance(c, '(0,0)') LIMIT 3;
+SELECT id FROM t ORDER BY cube_chebyshev_distance(c, '(0,0)') LIMIT 3;
 --echo # Expected: 1 (0), 3 (1), 2 (4)
 SELECT id, ROUND(cube_chebyshev_distance(c, '(0,0)'), 6) AS d
-FROM tm ORDER BY cube_chebyshev_distance(c, '(0,0)') LIMIT 3;
-
-DROP TABLE tm;
+FROM t ORDER BY cube_chebyshev_distance(c, '(0,0)') LIMIT 3;
 
 --echo #
 --echo # DML
@@ -259,6 +244,76 @@ SELECT RELEASE_LOCK('td_pause');
 --disconnect con_del
 DROP FUNCTION td_filter;
 DROP TABLE td;
+
+--echo #
+--echo # Every distance on a tree of several leaves, over two batches
+--echo #
+
+# Points, and every fifth row a small box, spread so that distances do not tie.
+# The WHERE condition keeps every other row, so the limit is inexact and
+# LIMIT 50 needs a second batch. Each check compares the index's 50 nearest
+# rows with those of a full scan.
+CREATE TABLE tb (
+  id INT PRIMARY KEY,
+  c `cube`(2) NOT NULL
+);
+CREATE INDEX idx_c ON tb (c) USING EXTENDED(vsql_cube.rtree);
+--disable_query_log
+BEGIN;
+--let $i = 1
+while ($i <= 3000) {
+  --let $x = `SELECT MOD($i * 7919, 1009) + $i / 10000`
+  --let $y = `SELECT MOD($i * 104729, 1013) + $i / 30000`
+  if (`SELECT MOD($i, 5) = 0`) {
+    --let $x2 = `SELECT $x + 0.7`
+    --let $y2 = `SELECT $y + 0.4`
+    --eval INSERT INTO tb VALUES ($i, '($x,$y),($x2,$y2)')
+  }
+  if (`SELECT MOD($i, 5) <> 0`) {
+    --eval INSERT INTO tb VALUES ($i, '($x,$y)')
+  }
+  --inc $i
+}
+COMMIT;
+--enable_query_log
+SELECT COUNT(*) FROM tb;
+
+--replace_regex /\(cost=[0-9.e+-]+ rows=[0-9.e+-]+\)/(cost=COST rows=ROWS)/
+EXPLAIN FORMAT=TREE
+SELECT id FROM tb WHERE id % 2 = 0
+ORDER BY cube_taxicab_distance(c, '(500.25,500.75)') LIMIT 50;
+
+--disable_query_log
+--let $n = 0
+while ($n < 3) {
+  if ($n == 0) {
+    --let $f = cube_distance
+  }
+  if ($n == 1) {
+    --let $f = cube_taxicab_distance
+  }
+  if ($n == 2) {
+    --let $f = cube_chebyshev_distance
+  }
+  --let $k = 0
+  while ($k < 3) {
+    if ($k == 0) {
+      --let $q = (500.25,500.75)
+    }
+    if ($k == 1) {
+      --let $q = (10.5,990.5)
+    }
+    if ($k == 2) {
+      --let $q = (300.3,300.6),(310.1,320.2)
+    }
+    --echo # $f, '$q': the same 50 rows as a full scan
+    --eval SELECT COUNT(*) = 50 AS same FROM (SELECT id FROM tb WHERE id % 2 = 0 ORDER BY $f(c, '$q') LIMIT 50) a JOIN (SELECT id FROM tb IGNORE INDEX (idx_c) WHERE id % 2 = 0 ORDER BY $f(c, '$q') LIMIT 50) b USING (id)
+    --inc $k
+  }
+  --inc $n
+}
+--enable_query_log
+DROP TABLE tb;
 
 --echo #
 --echo # MVCC: a snapshot keeps seeing the rows as they were

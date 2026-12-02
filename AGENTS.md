@@ -32,9 +32,9 @@ lives in `src/cube_rtree.{h,cc}` (see "R-tree index" below).
   capability. The option also sets `VSQL_USE_DEV_ABI`, since only the SDK's `include-dev/` headers
   carry the current preview index ABI (the stable `include/` copy lacks `scan_validate` and the
   read view).
-- Index type `rtree`, profiles `cube_rtree_l2` (default), `cube_rtree_l1`, `cube_rtree_linf`, one
-  per distance function. The server passes the profile's ORDER function id to the scan, so one
-  profile cannot serve several metrics.
+- Index type `rtree`, one profile `cube_rtree` (default) binding all three distance functions,
+  each under its own id. The server passes the id of the function the query orders by to the
+  scan, which ranks by that metric.
 - `HAS_ROW_REF` only: no mapping B-tree, leaf entries hold the cube, the primary key and the
   inserting and deleting trx ids. purge() serves both rollback of an insert (trx still active) and
   purge of a delete mark (trx committed); the trx state picks the entry.

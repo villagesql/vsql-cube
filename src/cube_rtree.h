@@ -17,9 +17,9 @@
 // R-tree index for cube columns.
 //
 // The index serves exact nearest-neighbour scans:
-//   ORDER BY cube_distance(c, q) LIMIT k            (profile cube_rtree_l2)
-//   ORDER BY cube_taxicab_distance(c, q) LIMIT k    (profile cube_rtree_l1)
-//   ORDER BY cube_chebyshev_distance(c, q) LIMIT k  (profile cube_rtree_linf)
+//   ORDER BY cube_distance(c, q) LIMIT k
+//   ORDER BY cube_taxicab_distance(c, q) LIMIT k
+//   ORDER BY cube_chebyshev_distance(c, q) LIMIT k
 //
 // Storage: one segment. Its root page holds the index metadata (tree root page
 // and height); every other page is a tree node. A leaf entry holds the cube
@@ -53,8 +53,8 @@ using vsql::preview_storage::Page;
 using vsql::preview_storage::Segment;
 using vsql::preview_storage::Space;
 
-// Profile function ids. Each profile binds one distance function, under its
-// own id, so a scan knows its metric from the scan key's profile function id.
+// Profile function ids. The profile binds each distance function under its own
+// id, so a scan knows its metric from the scan key's profile function id.
 inline constexpr uint32_t kFnL2 = 1;
 inline constexpr uint32_t kFnL1 = 2;
 inline constexpr uint32_t kFnLinf = 3;

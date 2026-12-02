@@ -54,53 +54,35 @@ id	d
 3	0
 2	1
 1	2.828427
-# The default profile does not serve the other metrics
+#
+# Taxicab and Chebyshev distances, served by the same index
+#
 EXPLAIN FORMAT=TREE
 SELECT id FROM t ORDER BY cube_taxicab_distance(c, '(0,0)') LIMIT 3;
 EXPLAIN
 -> Limit: 3 row(s)  (cost=COST rows=ROWS)
-    -> Sort: vsql_cube.cube_taxicab_distance(t.c,'(0, 0)'), limit input to 3 row(s) per chunk  (cost=COST rows=ROWS)
-        -> Table scan on t  (cost=COST rows=ROWS)
-
-#
-# Taxicab and Chebyshev profiles
-#
-CREATE TABLE tm (
-id INT PRIMARY KEY,
-c `cube`(2) NOT NULL
-);
-CREATE INDEX idx_l1 ON tm (c cube_rtree_l1) USING EXTENDED(vsql_cube.rtree);
-CREATE INDEX idx_linf ON tm (c cube_rtree_linf) USING EXTENDED(vsql_cube.rtree);
-Warnings:
-Warning	1831	Duplicate index 'idx_linf' defined on the table 'test.tm'. This is deprecated and will be disallowed in a future release.
-INSERT INTO tm SELECT * FROM t;
-EXPLAIN FORMAT=TREE
-SELECT id FROM tm ORDER BY cube_taxicab_distance(c, '(0,0)') LIMIT 3;
-EXPLAIN
--> Limit: 3 row(s)  (cost=COST rows=ROWS)
-    -> Index KNN scan on tm using idx_l1 (c <-> '(0, 0)'), limit 3  (cost=COST rows=ROWS)
+    -> Index KNN scan on t using idx_c (c <-> '(0, 0)'), limit 3  (cost=COST rows=ROWS)
 
 # Expected: 1 (0.1), 3 (1.9), 2 (6.9)
 SELECT id, ROUND(cube_taxicab_distance(c, '(0.1,0)'), 6) AS d
-FROM tm ORDER BY cube_taxicab_distance(c, '(0.1,0)') LIMIT 3;
+FROM t ORDER BY cube_taxicab_distance(c, '(0.1,0)') LIMIT 3;
 id	d
 1	0.1
 3	1.9
 2	6.9
 EXPLAIN FORMAT=TREE
-SELECT id FROM tm ORDER BY cube_chebyshev_distance(c, '(0,0)') LIMIT 3;
+SELECT id FROM t ORDER BY cube_chebyshev_distance(c, '(0,0)') LIMIT 3;
 EXPLAIN
 -> Limit: 3 row(s)  (cost=COST rows=ROWS)
-    -> Index KNN scan on tm using idx_linf (c <-> '(0, 0)'), limit 3  (cost=COST rows=ROWS)
+    -> Index KNN scan on t using idx_c (c <-> '(0, 0)'), limit 3  (cost=COST rows=ROWS)
 
 # Expected: 1 (0), 3 (1), 2 (4)
 SELECT id, ROUND(cube_chebyshev_distance(c, '(0,0)'), 6) AS d
-FROM tm ORDER BY cube_chebyshev_distance(c, '(0,0)') LIMIT 3;
+FROM t ORDER BY cube_chebyshev_distance(c, '(0,0)') LIMIT 3;
 id	d
 1	0
 3	1
 2	4
-DROP TABLE tm;
 #
 # DML
 #
@@ -251,6 +233,53 @@ id	n
 65	1
 DROP FUNCTION td_filter;
 DROP TABLE td;
+#
+# Every distance on a tree of several leaves, over two batches
+#
+CREATE TABLE tb (
+id INT PRIMARY KEY,
+c `cube`(2) NOT NULL
+);
+CREATE INDEX idx_c ON tb (c) USING EXTENDED(vsql_cube.rtree);
+SELECT COUNT(*) FROM tb;
+COUNT(*)
+3000
+EXPLAIN FORMAT=TREE
+SELECT id FROM tb WHERE id % 2 = 0
+ORDER BY cube_taxicab_distance(c, '(500.25,500.75)') LIMIT 50;
+EXPLAIN
+-> Limit: 50 row(s)  (cost=COST rows=ROWS)
+    -> Filter: ((tb.id % 2) = 0)  (cost=COST rows=ROWS)
+        -> Index KNN scan on tb using idx_c (c <-> '(500.25, 500.75)'), limit 50  (cost=COST rows=ROWS)
+
+# cube_distance, '(500.25,500.75)': the same 50 rows as a full scan
+same
+1
+# cube_distance, '(10.5,990.5)': the same 50 rows as a full scan
+same
+1
+# cube_distance, '(300.3,300.6),(310.1,320.2)': the same 50 rows as a full scan
+same
+1
+# cube_taxicab_distance, '(500.25,500.75)': the same 50 rows as a full scan
+same
+1
+# cube_taxicab_distance, '(10.5,990.5)': the same 50 rows as a full scan
+same
+1
+# cube_taxicab_distance, '(300.3,300.6),(310.1,320.2)': the same 50 rows as a full scan
+same
+1
+# cube_chebyshev_distance, '(500.25,500.75)': the same 50 rows as a full scan
+same
+1
+# cube_chebyshev_distance, '(10.5,990.5)': the same 50 rows as a full scan
+same
+1
+# cube_chebyshev_distance, '(300.3,300.6),(310.1,320.2)': the same 50 rows as a full scan
+same
+1
+DROP TABLE tb;
 #
 # MVCC: a snapshot keeps seeing the rows as they were
 #
