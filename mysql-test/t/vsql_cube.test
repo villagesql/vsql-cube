@@ -581,6 +581,38 @@ SELECT id, cube_to_string(c) FROM _tinf ORDER BY id;
 DROP TABLE _tinf;
 
 --echo #
+--echo # Text form reads back as the same value
+--echo #
+
+# The text form must parse back to the same value. A view and a dump both
+# store a cube as this text and parse it again.
+CREATE TABLE _trt (id INT PRIMARY KEY, c `cube`(1));
+INSERT INTO _trt VALUES
+  (1, '(0.1)'),
+  (2, '(123456789.123456789)'),
+  (3, '(0.3333333333333333)'),
+  (4, '(100000000)'),
+  (5, '(0.0001)');
+SELECT id, cube_to_string(c) FROM _trt ORDER BY id;
+CREATE TABLE _trt2 (id INT PRIMARY KEY, c `cube`(1));
+--disable_query_log
+--let $i = 1
+while ($i <= 5) {
+  --let $text = `SELECT cube_to_string(c) FROM _trt WHERE id = $i`
+  eval INSERT INTO _trt2 VALUES ($i, '$text');
+  --inc $i
+}
+--enable_query_log
+SELECT a.id, a.c = b.c AS reads_back
+  FROM _trt a JOIN _trt2 b USING (id) ORDER BY a.id;
+DROP TABLE _trt2;
+CREATE VIEW _vrt AS
+  SELECT id FROM _trt WHERE c = '(123456789.123456789)';
+SELECT * FROM _vrt;
+DROP VIEW _vrt;
+DROP TABLE _trt;
+
+--echo #
 --echo # Cleanup
 --echo #
 

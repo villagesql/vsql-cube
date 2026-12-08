@@ -40,6 +40,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cerrno>
+#include <charconv>
 #include <cinttypes>
 #include <cmath>
 #include <cstdint>
@@ -49,6 +50,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 using namespace vsql;
 
@@ -301,10 +303,22 @@ static bool cube_parse(const char *from, size_t from_len, CubeData *c) {
 // String Formatting
 // =============================================================================
 
-// Format a double without trailing zeros (like PostgreSQL %g)
+// Format a double with the fewest digits that read back as the same value.
+// Exponents from -4 to 14 print in fixed notation, as %.15g does, so 1e8
+// prints as 100000000. std::chars_format::general would print 1234567.5 as
+// 1.2345675e+06.
 static int fmt_double(char *buf, size_t size, double v) {
-  // Use %.15g: up to 15 significant digits, strips trailing zeros
-  return snprintf(buf, size, "%.15g", v);
+  char *end = buf + size;
+  auto r = std::to_chars(buf, end, v, std::chars_format::scientific);
+  if (r.ec != std::errc()) return 0;
+  const char *e = std::find(buf, r.ptr, 'e');
+  int exp = 0;
+  std::from_chars(e + 2, r.ptr, exp);
+  if (e[1] == '-') exp = -exp;
+  if (exp >= -4 && exp < 15) {
+    r = std::to_chars(buf, end, v, std::chars_format::fixed);
+  }
+  return r.ec == std::errc() ? static_cast<int>(r.ptr - buf) : 0;
 }
 
 // Build the string representation of a CubeData into buf.
