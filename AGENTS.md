@@ -118,9 +118,9 @@ chain there for the current registration. Points to keep:
 - `intrinsic_default_str("(0)")` is required. The server encodes it when a statement first uses
   the type, and the encode rejects the empty string the server would use otherwise.
 - The text from `cube_decode` must parse back through `cube_encode` to the same bits. A view
-  stores a cube literal as that text and encodes it again when the view runs, so a lossy format
-  makes the view compare against a different value. `fmt_double` prints 15 to 17 significant
-  digits for this reason.
+  and a dump both store a cube as that text and encode it again, so a lossy format changes the
+  value without any error. `fmt_double` uses `std::to_chars`, which writes the shortest text
+  that reads back exactly.
 
 ### buffer_size for CUBE-returning VDFs
 

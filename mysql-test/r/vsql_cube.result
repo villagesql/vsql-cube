@@ -608,12 +608,26 @@ CREATE TABLE _trt (id INT PRIMARY KEY, c `cube`(1));
 INSERT INTO _trt VALUES
 (1, '(0.1)'),
 (2, '(123456789.123456789)'),
-(3, '(0.3333333333333333)');
+(3, '(0.3333333333333333)'),
+(4, '(100000000)'),
+(5, '(0.0001)');
 SELECT id, cube_to_string(c) FROM _trt ORDER BY id;
 id	cube_to_string(c)
 1	(0.1)
 2	(123456789.12345679)
 3	(0.3333333333333333)
+4	(100000000)
+5	(0.0001)
+CREATE TABLE _trt2 (id INT PRIMARY KEY, c `cube`(1));
+SELECT a.id, a.c = b.c AS reads_back
+FROM _trt a JOIN _trt2 b USING (id) ORDER BY a.id;
+id	reads_back
+1	1
+2	1
+3	1
+4	1
+5	1
+DROP TABLE _trt2;
 CREATE VIEW _vrt AS
 SELECT id FROM _trt WHERE c = '(123456789.123456789)';
 SELECT * FROM _vrt;
