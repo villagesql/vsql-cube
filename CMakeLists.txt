@@ -61,6 +61,17 @@ if(VSQL_CUBE_RTREE)
   target_compile_definitions(vsql_cube PRIVATE VSQL_CUBE_RTREE)
 endif()
 
+# The stable v5 SDK headers compare a bind hook's address to nullptr in a
+# constant expression. GCC rejects that comparison when UBSan's null or nonnull
+# checks are enabled, so cube_point_nd fails to compile. The dev headers carry
+# the fix (villagesql-server#1690), but the frozen v5 copy does not. Turn those
+# checks off for this target. They are a no-op without -fsanitize.
+# TODO(villagesql): Remove when the extension moves to the stable v7 SDK.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND NOT VSQL_USE_DEV_ABI)
+  target_compile_options(vsql_cube PRIVATE
+    -fno-sanitize=null,nonnull-attribute,returns-nonnull-attribute)
+endif()
+
 # Create the VEB package
 VEF_CREATE_VEB(
     NAME ${EXTENSION_NAME}
