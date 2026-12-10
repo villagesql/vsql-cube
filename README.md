@@ -304,7 +304,7 @@ preview extensions are allowed:
 cmake .. -DVillageSQL_BUILD_DIR=/path/to/villagesql/build -DVSQL_CUBE_RTREE=ON
 ```
 
-It needs a VillageSQL server newer than 0.0.9: it depends on
+It needs a VillageSQL server newer than 0.0.8: it depends on
 villagesql-server#1645 and #1693, which are not in a release yet.
 
 ```sql
