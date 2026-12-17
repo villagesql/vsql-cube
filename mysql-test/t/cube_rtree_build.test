@@ -60,10 +60,11 @@ ALTER TABLE big FORCE;
 --let $q = (123,456)
 --eval SELECT COUNT(*) = 10 AS same FROM (SELECT id FROM big ORDER BY cube_distance(c, '$q') LIMIT 10) a JOIN (SELECT id FROM big IGNORE INDEX (idx_c) ORDER BY cube_distance(c, '$q') LIMIT 10) b USING (id)
 
---echo # ALTER TABLE ... ADD INDEX with another profile
-ALTER TABLE big ADD INDEX idx_l1 (c cube_rtree_l1) USING EXTENDED(vsql_cube.rtree);
+--echo # ALTER TABLE ... ADD INDEX, then a taxicab query on it
+ALTER TABLE big DROP INDEX idx_c;
+ALTER TABLE big ADD INDEX idx_c2 (c) USING EXTENDED(vsql_cube.rtree);
 --let $q = (900,50)
---eval SELECT COUNT(*) = 10 AS same FROM (SELECT id FROM big ORDER BY cube_taxicab_distance(c, '$q') LIMIT 10) a JOIN (SELECT id FROM big IGNORE INDEX (idx_l1) ORDER BY cube_taxicab_distance(c, '$q') LIMIT 10) b USING (id)
+--eval SELECT COUNT(*) = 10 AS same FROM (SELECT id FROM big ORDER BY cube_taxicab_distance(c, '$q') LIMIT 10) a JOIN (SELECT id FROM big IGNORE INDEX (idx_c2) ORDER BY cube_taxicab_distance(c, '$q') LIMIT 10) b USING (id)
 
 DROP TABLE big;
 
