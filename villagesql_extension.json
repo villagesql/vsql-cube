@@ -1,0 +1,11 @@
+{
+  "name": "vsql_cube",
+  "label": "vsql_cube",
+  "version": "0.0.10",
+  "description": "Multi-dimensional cube type and functions for VillageSQL",
+  "maturity": "stable",
+  "license": "GPL-2.0",
+  "author": "VillageSQL Contributors",
+  "build_model": "cmake",
+  "abi_status": "stable"
+}
