@@ -38,11 +38,12 @@ using TrxRef = Segment::TrxRef;
 using KeyPartData = IndexScanKey::KeyPartData;
 using vsql::preview_storage::Error;
 
-// Page formats. All offsets are relative to the start of the page DATA area
-// (Page::HEADER_SIZE), and all integers and doubles the index writes are
-// little-endian. Cube values are copied as the column stores them.
+// Page formats. Tree node offsets are relative to the start of the page DATA
+// area (Page::HEADER_SIZE), and metadata offsets to the segment root page's
+// data offset. All integers and doubles the index writes are little-endian.
+// Cube values are copied as the column stores them.
 //
-// Metadata, on the segment root page after the segment header:
+// Metadata, on the segment root page:
 //   [0] magic  [1] version  [2] height  [3] unused
 //   [4..7] root page  [8..11] dims  [12..15] key length
 //
@@ -59,7 +60,6 @@ using vsql::preview_storage::Error;
 //   [0..3] child page  [4..] dims lower bounds, then dims upper bounds
 constexpr uint8_t kMetaMagic = 0xC8;
 constexpr uint8_t kMetaVersion = 1;
-constexpr uint32_t kMetaOff = Segment::NUM_SEGMENTS_SIZE + Segment::HEADER_SIZE;
 constexpr uint32_t kMetaLen = 16;
 
 constexpr uint8_t kNodeMagic = 0xC7;
@@ -420,7 +420,7 @@ void write_meta(Page &meta, const RtreeIndex &rt, uint8_t height,
   put_u32(image + 4, root);
   put_u32(image + 8, rt.geo.dims);
   put_u32(image + 12, rt.geo.key_len);
-  meta.write_string(data_off(kMetaOff), image, sizeof(image), mtr);
+  meta.write_string(rt.meta_off, image, sizeof(image), mtr);
 }
 
 Box node_entry_box(const Geometry &geo, const unsigned char *slot) {
@@ -894,8 +894,9 @@ bool tree_insert(RtreeIndex &rt, const Bytes &entry, const Box &box, char *err,
   std::vector<std::unique_ptr<Page>> fresh;
   const size_t new_pages = splits + (splits == path.size() ? 1 : 0);
   if (new_pages > 0) {
-    Segment::Ref seg = Segment::get_header(meta, 0);
-    if (seg == nullptr) return fail(err, err_len, "segment header not found");
+    Segment::Ref seg = nullptr;
+    if (Segment::get_header(meta, 0, seg) != Error::SUCCESS)
+      return fail(err, err_len, "segment header not found");
     for (size_t i = 0; i < new_pages; i++) {
       auto page = std::make_unique<Page>();
       if (page->load_new(seg, mtr) != Error::SUCCESS)
@@ -1352,10 +1353,12 @@ bool create(StorageCtx *ctx, const Index &index, Space::Ref space_ref,
   if (compute_geometry(index, space_ref, rt->geo, err, err_len)) return true;
 
   Page::Ref meta_page = Page::INVALID_REF;
-  if (Segment::create(space_ref, 1, trx_ref, meta_page) != Error::SUCCESS)
+  Segment::RootInfo info;
+  if (Segment::create(space_ref, 1, trx_ref, meta_page, info) != Error::SUCCESS)
     return fail_storage(err, err_len, "create rtree segment");
   rt->space = space_ref;
   rt->meta_page = meta_page;
+  rt->meta_off = info.data_offset;
 
   MtrCtx mtr_ctx;
   const MtrCtx::Ref mtr = mtr_ctx.start();
@@ -1366,7 +1369,7 @@ bool create(StorageCtx *ctx, const Index &index, Space::Ref space_ref,
   if (meta.load(space_ref, meta_page, Page::Latch::EXCLUSIVE, mtr) !=
       Error::SUCCESS) {
     failed = fail_storage(err, err_len, "load rtree metadata");
-  } else if ((seg = Segment::get_header(meta, 0)) == nullptr) {
+  } else if (Segment::get_header(meta, 0, seg) != Error::SUCCESS) {
     failed = fail(err, err_len, "segment header not found");
   } else if (root.load_new(seg, mtr) != Error::SUCCESS) {
     failed = fail_storage(err, err_len, "allocate rtree root");
@@ -1413,7 +1416,13 @@ bool load(StorageCtx *ctx, const Index &index, Index::StorageRef storage_ref,
   if (meta.load(rt->space, rt->meta_page, Page::Latch::SHARED, mtr) !=
       Error::SUCCESS)
     return fail_storage(err, err_len, "load rtree metadata");
-  const unsigned char *m = meta.get_data() + Page::HEADER_SIZE + kMetaOff;
+  Segment::RootInfo info;
+  if (Segment::get_root_info(meta, info) != Error::SUCCESS) {
+    mtr_ctx.commit();
+    return fail_storage(err, err_len, "read rtree metadata layout");
+  }
+  rt->meta_off = info.data_offset;
+  const unsigned char *m = meta.get_data() + rt->meta_off;
   const uint8_t magic = m[0];
   const uint8_t version = m[1];
   const uint8_t height = m[2];

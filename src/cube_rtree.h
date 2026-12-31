@@ -80,8 +80,10 @@ struct Geometry {
 struct RtreeIndex {
   std::shared_mutex mutex;
   Space::Ref space = 0;
-  // Segment root page, which holds the index metadata.
+  // Segment root page, which holds the index metadata from meta_off, the
+  // root page's data offset (Segment::RootInfo).
   Page::Ref meta_page = Page::INVALID_REF;
+  Page::Offset meta_off = 0;
   // Tree root and the number of tree levels (1 when the root is a leaf).
   // Written under an exclusive lock on mutex, together with the metadata.
   Page::Ref root_page = Page::INVALID_REF;

@@ -1,4 +1,3 @@
-SET PERSIST vsql_allow_preview_extensions = ON;
 INSTALL EXTENSION vsql_cube;
 #
 # Small table: points and boxes with known nearest neighbours
@@ -451,5 +450,3 @@ same
 1
 DROP TABLE flat;
 UNINSTALL EXTENSION vsql_cube;
-SET PERSIST vsql_allow_preview_extensions = OFF;
-RESET PERSIST vsql_allow_preview_extensions;
