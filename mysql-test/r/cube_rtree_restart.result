@@ -1,4 +1,3 @@
-SET PERSIST vsql_allow_preview_extensions = ON;
 INSTALL EXTENSION vsql_cube;
 CREATE TABLE t (id INT PRIMARY KEY, c `cube`(2) NOT NULL);
 CREATE INDEX idx_c ON t (c) USING EXTENDED(vsql_cube.rtree);
@@ -79,5 +78,3 @@ id	d
 2	5
 DROP TABLE t;
 UNINSTALL EXTENSION vsql_cube;
-SET PERSIST vsql_allow_preview_extensions = OFF;
-RESET PERSIST vsql_allow_preview_extensions;
